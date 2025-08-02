@@ -4,7 +4,6 @@ const PORT = process.env.PORT || 8080;
 const wss = new WebSocket.Server({ port: PORT });
 
 const listeners = {}; // { id: [ws, ...] }
-const senders = {};   // { id: ws }
 
 wss.on('connection', function connection(ws) {
   ws.on('message', function incoming(message) {
@@ -18,18 +17,17 @@ wss.on('connection', function connection(ws) {
       }
       // Se for um envio de áudio
       if (msg.id && msg.audio) {
-        // Salva o sender para esse id
-        senders[msg.id] = ws;
         // Repassa para todos os ouvintes desse id
         if (listeners[msg.id]) {
+          listeners[msg.id] = listeners[msg.id].filter(client => client.readyState === WebSocket.OPEN);
           listeners[msg.id].forEach(client => {
-            if (client.readyState === WebSocket.OPEN) {
-              client.send(JSON.stringify({ id: msg.id, audio: msg.audio }));
-            }
+            client.send(JSON.stringify({ id: msg.id, audio: msg.audio }));
           });
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      console.error('Error parsing message:', e);
+    }
   });
 
   ws.on('close', function () {
@@ -37,10 +35,6 @@ wss.on('connection', function connection(ws) {
     if (ws._listenId && listeners[ws._listenId]) {
       listeners[ws._listenId] = listeners[ws._listenId].filter(client => client !== ws);
     }
-    // Remove dos senders
-    Object.keys(senders).forEach(id => {
-      if (senders[id] === ws) delete senders[id];
-    });
   });
 });
 
